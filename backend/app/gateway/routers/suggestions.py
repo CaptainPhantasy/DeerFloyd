@@ -4,6 +4,7 @@ import logging
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.gateway.path_utils import validate_thread_id
 from deerflow.models import create_chat_model
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ def _format_conversation(messages: list[SuggestionMessage]) -> str:
     description="Generate short follow-up questions a user might ask next, based on recent conversation context.",
 )
 async def generate_suggestions(thread_id: str, request: SuggestionsRequest) -> SuggestionsResponse:
+    validate_thread_id(thread_id)
     if not request.messages:
         return SuggestionsResponse(suggestions=[])
 

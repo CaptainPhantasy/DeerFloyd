@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import threading
 from collections.abc import Iterator
 
 from langgraph.types import Checkpointer
@@ -109,6 +110,7 @@ def _sync_checkpointer_cm(config: CheckpointerConfig) -> Iterator[Checkpointer]:
 
 _checkpointer: Checkpointer | None = None
 _checkpointer_ctx = None  # open context manager keeping the connection alive
+_checkpointer_lock = threading.Lock()
 
 
 def get_checkpointer() -> Checkpointer:
@@ -125,36 +127,41 @@ def get_checkpointer() -> Checkpointer:
     if _checkpointer is not None:
         return _checkpointer
 
-    # Ensure app config is loaded before checking checkpointer config
-    # This prevents returning InMemorySaver when config.yaml actually has a checkpointer section
-    # but hasn't been loaded yet
-    from deerflow.config.app_config import _app_config
-    from deerflow.config.checkpointer_config import get_checkpointer_config
+    with _checkpointer_lock:
+        # Double-check after acquiring lock
+        if _checkpointer is not None:
+            return _checkpointer
 
-    config = get_checkpointer_config()
+        # Ensure app config is loaded before checking checkpointer config
+        # This prevents returning InMemorySaver when config.yaml actually has a checkpointer section
+        # but hasn't been loaded yet
+        from deerflow.config.app_config import _app_config
+        from deerflow.config.checkpointer_config import get_checkpointer_config
 
-    if config is None and _app_config is None:
-        # Only load app config lazily when neither the app config nor an explicit
-        # checkpointer config has been initialized yet. This keeps tests that
-        # intentionally set the global checkpointer config isolated from any
-        # ambient config.yaml on disk.
-        try:
-            get_app_config()
-        except FileNotFoundError:
-            # In test environments without config.yaml, this is expected.
-            pass
         config = get_checkpointer_config()
-    if config is None:
-        from langgraph.checkpoint.memory import InMemorySaver
 
-        logger.info("Checkpointer: using InMemorySaver (in-process, not persistent)")
-        _checkpointer = InMemorySaver()
+        if config is None and _app_config is None:
+            # Only load app config lazily when neither the app config nor an explicit
+            # checkpointer config has been initialized yet. This keeps tests that
+            # intentionally set the global checkpointer config isolated from any
+            # ambient config.yaml on disk.
+            try:
+                get_app_config()
+            except FileNotFoundError:
+                # In test environments without config.yaml, this is expected.
+                pass
+            config = get_checkpointer_config()
+        if config is None:
+            from langgraph.checkpoint.memory import InMemorySaver
+
+            logger.info("Checkpointer: using InMemorySaver (in-process, not persistent)")
+            _checkpointer = InMemorySaver()
+            return _checkpointer
+
+        _checkpointer_ctx = _sync_checkpointer_cm(config)
+        _checkpointer = _checkpointer_ctx.__enter__()
+
         return _checkpointer
-
-    _checkpointer_ctx = _sync_checkpointer_cm(config)
-    _checkpointer = _checkpointer_ctx.__enter__()
-
-    return _checkpointer
 
 
 def reset_checkpointer() -> None:

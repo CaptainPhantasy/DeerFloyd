@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
 from typing import Literal
 
@@ -151,9 +153,15 @@ async def update_mcp_configuration(request: McpConfigUpdateRequest) -> McpConfig
             "skills": {name: {"enabled": skill.enabled} for name, skill in current_config.skills.items()},
         }
 
-        # Write the configuration to file
-        with open(config_path, "w", encoding="utf-8") as f:
-            json.dump(config_data, f, indent=2)
+        # Write the configuration to file atomically
+        tmp_fd, tmp_path = tempfile.mkstemp(dir=str(config_path.parent), suffix=".tmp")
+        try:
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                json.dump(config_data, f, indent=2)
+            os.replace(tmp_path, str(config_path))
+        except BaseException:
+            os.unlink(tmp_path)
+            raise
 
         logger.info(f"MCP configuration updated and saved to: {config_path}")
 
@@ -166,4 +174,4 @@ async def update_mcp_configuration(request: McpConfigUpdateRequest) -> McpConfig
 
     except Exception as e:
         logger.error(f"Failed to update MCP configuration: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update MCP configuration: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to update MCP configuration")

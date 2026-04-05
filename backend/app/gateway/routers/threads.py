@@ -1,4 +1,5 @@
 import logging
+import re
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -31,6 +32,8 @@ def _delete_thread_data(thread_id: str, paths: Paths | None = None) -> ThreadDel
     return ThreadDeleteResponse(success=True, message=f"Deleted local thread data for {thread_id}")
 
 
+_THREAD_ID_PATTERN = re.compile(r"^[a-zA-Z0-9_-]+$")
+
 @router.delete("/{thread_id}", response_model=ThreadDeleteResponse)
 async def delete_thread_data(thread_id: str) -> ThreadDeleteResponse:
     """Delete local persisted filesystem data for a thread.
@@ -38,4 +41,6 @@ async def delete_thread_data(thread_id: str) -> ThreadDeleteResponse:
     This endpoint only cleans DeerFlow-managed thread directories. LangGraph
     thread state deletion remains handled by the LangGraph API.
     """
+    if not _THREAD_ID_PATTERN.match(thread_id):
+        raise HTTPException(status_code=422, detail="Invalid thread_id format")
     return _delete_thread_data(thread_id)

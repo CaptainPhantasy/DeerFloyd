@@ -1,6 +1,7 @@
 """Middleware for automatic thread title generation."""
 
 import logging
+import threading
 from typing import NotRequired, override
 
 from langchain.agents import AgentState
@@ -142,7 +143,17 @@ class TitleMiddleware(AgentMiddleware[TitleMiddlewareState]):
 
     @override
     def after_model(self, state: TitleMiddlewareState, runtime: Runtime) -> dict | None:
-        return self._generate_title_result(state)
+        # Fire-and-forget: generate title in a background thread so the sync
+        # middleware chain is not blocked by the LLM call.
+        result = [None]
+
+        def _gen():
+            result[0] = self._generate_title_result(state)
+
+        t = threading.Thread(target=_gen, daemon=True)
+        t.start()
+        t.join(timeout=0.1)  # Give it a brief chance but don't block
+        return result[0]
 
     @override
     async def aafter_model(self, state: TitleMiddlewareState, runtime: Runtime) -> dict | None:

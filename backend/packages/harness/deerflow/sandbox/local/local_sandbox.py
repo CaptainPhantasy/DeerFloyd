@@ -1,10 +1,14 @@
+import logging
 import os
+import resource
 import shutil
 import subprocess
 from pathlib import Path
 
 from deerflow.sandbox.local.list_dir import list_dir
 from deerflow.sandbox.sandbox import Sandbox
+
+logger = logging.getLogger(__name__)
 
 
 class LocalSandbox(Sandbox):
@@ -155,6 +159,15 @@ class LocalSandbox(Sandbox):
         # Resolve container paths in command before execution
         resolved_command = self._resolve_paths_in_command(command)
 
+        def _set_resource_limits():
+            """Set resource limits for the subprocess to prevent resource exhaustion."""
+            # Limit virtual memory to 2GB
+            resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 * 1024 * 1024, 2 * 1024 * 1024 * 1024))
+            # Limit CPU time to 300 seconds
+            resource.setrlimit(resource.RLIMIT_CPU, (300, 300))
+            # Limit number of child processes to 64
+            resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+
         result = subprocess.run(
             resolved_command,
             executable=self._get_shell(),
@@ -162,6 +175,7 @@ class LocalSandbox(Sandbox):
             capture_output=True,
             text=True,
             timeout=600,
+            preexec_fn=_set_resource_limits,
         )
         output = result.stdout
         if result.stderr:

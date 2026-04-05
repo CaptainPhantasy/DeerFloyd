@@ -50,6 +50,7 @@ from deerflow.uploads.manager import (
     upload_artifact_url,
     upload_virtual_path,
 )
+from deerflow.utils.text import extract_text_from_content
 
 logger = logging.getLogger(__name__)
 
@@ -272,38 +273,19 @@ class DeerFlowClient:
     def _extract_text(content) -> str:
         """Extract plain text from AIMessage content (str or list of blocks).
 
-        String chunks are concatenated without separators to avoid corrupting
-        token/character deltas or chunked JSON payloads. Dict-based text blocks
-        are treated as full text blocks and joined with newlines to preserve
-        readability.
+        Extends the shared utility with a heuristic for streaming: when all
+        items are short strings resembling JSON token chunks, concatenate
+        without separators.  Otherwise join with newlines for readability.
         """
         if isinstance(content, str):
             return content
-        if isinstance(content, list):
-            if content and all(isinstance(block, str) for block in content):
-                chunk_like = len(content) > 1 and all(isinstance(block, str) and len(block) <= 20 and any(ch in block for ch in '{}[]":,') for block in content)
-                return "".join(content) if chunk_like else "\n".join(content)
-
-            pieces: list[str] = []
-            pending_str_parts: list[str] = []
-
-            def flush_pending_str_parts() -> None:
-                if pending_str_parts:
-                    pieces.append("".join(pending_str_parts))
-                    pending_str_parts.clear()
-
-            for block in content:
-                if isinstance(block, str):
-                    pending_str_parts.append(block)
-                elif isinstance(block, dict):
-                    flush_pending_str_parts()
-                    text_val = block.get("text")
-                    if isinstance(text_val, str):
-                        pieces.append(text_val)
-
-            flush_pending_str_parts()
-            return "\n".join(pieces) if pieces else ""
-        return str(content)
+        if isinstance(content, list) and content and all(isinstance(b, str) for b in content):
+            chunk_like = len(content) > 1 and all(
+                isinstance(b, str) and len(b) <= 20 and any(ch in b for ch in '{}[]":,')
+                for b in content
+            )
+            return "".join(content) if chunk_like else "\n".join(content)
+        return extract_text_from_content(content)
 
     # ------------------------------------------------------------------
     # Public API — conversation

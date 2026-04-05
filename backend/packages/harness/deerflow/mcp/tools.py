@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 _SYNC_TOOL_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=10, thread_name_prefix="mcp-sync-tool")
 
 # Register shutdown hook for the global executor
-atexit.register(lambda: _SYNC_TOOL_EXECUTOR.shutdown(wait=False))
+atexit.register(lambda: _SYNC_TOOL_EXECUTOR.shutdown(wait=True, cancel_futures=True))
 
 
 def _make_sync_tool_wrapper(coro: Callable[..., Any], tool_name: str) -> Callable[..., Any]:

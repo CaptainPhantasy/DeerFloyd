@@ -61,8 +61,11 @@ export function sanitizeRunStreamOptions<T>(options: T): T {
   );
   warnUnsupportedStreamModes(droppedModes);
 
+  const fallbackMode = "values";
   return {
     ...options,
-    streamMode: Array.isArray(streamMode) ? sanitizedModes : sanitizedModes[0],
+    streamMode: Array.isArray(streamMode)
+      ? (sanitizedModes.length > 0 ? sanitizedModes : [fallbackMode])
+      : (sanitizedModes[0] ?? fallbackMode),
   };
 }

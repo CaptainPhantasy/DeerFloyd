@@ -9,7 +9,33 @@ import Galaxy from "@/components/ui/galaxy";
 import { WordRotate } from "@/components/ui/word-rotate";
 import { cn } from "@/lib/utils";
 
-export function Hero({ className }: { className?: string }) {
+type HeroProps = {
+  className?: string;
+};
+
+const HERO_WORDS: string[] = [
+  "You Like Floyd?",
+  "You Want MORE Floyd",
+  "Floyd Blah Blah Blah",
+  "Collect Gizmos",
+  "Analyze Thingamajigs",
+  "Generate I Don't Know Whats",
+  "Vibe Slopping",
+  "Generate Pork",
+  "Generate Black Gold",
+  "Generate Texas Tea",
+  "Generate Generators",
+  "Generate Oh Come On Already",
+  "Organize Fingernail Collections",
+  "Do Something Would You",
+  "Learn Werdz",
+  "Kill Me",
+];
+
+const WORKSPACE_HREF = "/workspace";
+const CTA_LABEL = "Go Floyd Go";
+
+export function Hero({ className }: HeroProps) {
   return (
     <div
       className={cn(
@@ -19,61 +45,46 @@ export function Hero({ className }: { className?: string }) {
     >
       <div className="absolute inset-0 z-0 bg-black/40">
         <Galaxy
-          mouseRepulsion={false}
+          mouseRepulsion={true}
           starSpeed={0.2}
-          density={0.6}
-          glowIntensity={0.35}
+          density={0.7}
+          glowIntensity={0.50}
           twinkleIntensity={0.3}
-          speed={0.5}
+          speed={0.3}
         />
       </div>
       <FlickeringGrid
-        className="absolute inset-0 z-0 translate-y-8 mask-[url(/images/deer.svg)] mask-size-[100vw] mask-center mask-no-repeat md:mask-size-[72vh]"
+        className="absolute inset-0 z-0 mask-[url(/images/deer.svg)] mask-size-[100vw] mask-center mask-no-repeat"
         squareSize={4}
         gridGap={4}
-        color={"white"}
-        maxOpacity={0.3}
+        color={"red"}
+        maxOpacity={0.9}
         flickerChance={0.25}
       />
       <div className="container-md relative z-10 mx-auto flex h-screen flex-col items-center justify-center">
         <h1 className="flex items-center gap-2 text-4xl font-bold md:text-6xl">
           <WordRotate
-            words={[
-              "Deep Research",
-              "Collect Data",
-              "Analyze Data",
-              "Generate Webpages",
-              "Vibe Coding",
-              "Generate Slides",
-              "Generate Images",
-              "Generate Podcasts",
-              "Generate Videos",
-              "Generate Songs",
-              "Organize Emails",
-              "Do Anything",
-              "Learn Anything",
-            ]}
-          />{" "}
-          <div>with DeerFlow</div>
+            words={HERO_WORDS}
+          />
+          <div>with DeerFloyd</div>
         </h1>
         <p
-          className="mt-8 scale-105 text-center text-2xl text-shadow-sm"
-          style={{ color: "rgb(184,184,192)" }}
+          className="mt-8 scale-105 text-center text-2xl text-[#b8b8c0] text-shadow-sm"
         >
           An open-source SuperAgent harness that researches, codes, and creates.
-          With
+          
           <br />
-          the help of sandboxes, memories, tools, skills and subagents, it
+          With the help of Floyds, memories, tools, skills and more little Floyds, it
           handles
           <br />
-          different levels of tasks that could take minutes to hours.
+          different levels of Floyd that would take 100s of Floyds to Floyd.
         </p>
-        <Link href="/workspace">
-          <Button className="size-lg mt-8 scale-108" size="lg">
-            <span className="text-md">Get Started with 2.0</span>
-            <ChevronRightIcon className="size-4" />
-          </Button>
-        </Link>
+        <Button asChild className="size-lg mt-8 scale-108" size="lg">
+          <Link href={WORKSPACE_HREF} aria-label="Open workspace" className="flex items-center gap-2">
+            <span className="text-md">{CTA_LABEL}</span>
+            <ChevronRightIcon className="size-4" aria-hidden="true" />
+          </Link>
+        </Button>
       </div>
     </div>
   );

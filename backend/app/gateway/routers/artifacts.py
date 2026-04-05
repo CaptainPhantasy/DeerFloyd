@@ -7,7 +7,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 
-from app.gateway.path_utils import resolve_thread_virtual_path
+from app.gateway.path_utils import resolve_thread_virtual_path, validate_thread_id
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +58,11 @@ def _extract_file_from_skill_archive(zip_path: Path, internal_path: str) -> byte
 
     try:
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
-            # List all files in the archive
-            namelist = zip_ref.namelist()
+            # List all files in the archive, rejecting path traversal entries
+            namelist = [
+                n for n in zip_ref.namelist()
+                if ".." not in n.split("/") and not n.startswith("/")
+            ]
 
             # Try direct path first
             if internal_path in namelist:
@@ -114,6 +117,7 @@ async def get_artifact(thread_id: str, path: str, request: Request, download: bo
         - Download file: `/api/threads/abc123/artifacts/mnt/user-data/outputs/data.csv?download=true`
         - Active web content such as `.html`, `.xhtml`, and `.svg` artifacts is always downloaded
     """
+    validate_thread_id(thread_id)
     # Check if this is a request for a file inside a .skill archive (e.g., xxx.skill/SKILL.md)
     if ".skill/" in path:
         # Split the path at ".skill/" to get the ZIP file path and internal path

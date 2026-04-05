@@ -157,7 +157,7 @@ def build_invoke_acp_agent_tool(agents: dict) -> BaseTool:
                     if hasattr(update, "content") and isinstance(update.content, TextContentBlock):
                         self._chunks.append(update.content.text)
                 except Exception:
-                    pass
+                    logger.debug("Failed to extract ACP session update text", exc_info=True)
 
             async def request_permission(self, options, session_id: str, tool_call, **kwargs):  # type: ignore[override]
                 response = _build_permission_response(options, auto_approve=agent_config.auto_approve_permissions)

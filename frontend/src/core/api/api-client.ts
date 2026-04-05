@@ -30,8 +30,13 @@ function createCompatibleClient(isMock?: boolean): LangGraphClient {
   return client;
 }
 
-let _singleton: LangGraphClient | null = null;
+const _singletons = new Map<boolean, LangGraphClient>();
 export function getAPIClient(isMock?: boolean): LangGraphClient {
-  _singleton ??= createCompatibleClient(isMock);
-  return _singleton;
+  const key = isMock ?? false;
+  let client = _singletons.get(key);
+  if (!client) {
+    client = createCompatibleClient(isMock);
+    _singletons.set(key, client);
+  }
+  return client;
 }

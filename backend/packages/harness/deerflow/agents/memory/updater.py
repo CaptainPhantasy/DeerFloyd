@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from deerflow.agents.memory.prompt import (
@@ -14,6 +14,7 @@ from deerflow.agents.memory.prompt import (
 from deerflow.agents.memory.storage import get_memory_storage
 from deerflow.config.memory_config import get_memory_config
 from deerflow.models import create_chat_model
+from deerflow.utils.text import extract_text_from_content
 
 logger = logging.getLogger(__name__)
 
@@ -26,41 +27,8 @@ def reload_memory_data(agent_name: str | None = None) -> dict[str, Any]:
     return get_memory_storage().reload(agent_name)
 
 
-def _extract_text(content: Any) -> str:
-    """Extract plain text from LLM response content (str or list of content blocks).
-
-    Modern LLMs may return structured content as a list of blocks instead of a
-    plain string, e.g. [{"type": "text", "text": "..."}]. Using str() on such
-    content produces Python repr instead of the actual text, breaking JSON
-    parsing downstream.
-
-    String chunks are concatenated without separators to avoid corrupting
-    chunked JSON/text payloads. Dict-based text blocks are treated as full text
-    blocks and joined with newlines for readability.
-    """
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        pieces: list[str] = []
-        pending_str_parts: list[str] = []
-
-        def flush_pending_str_parts() -> None:
-            if pending_str_parts:
-                pieces.append("".join(pending_str_parts))
-                pending_str_parts.clear()
-
-        for block in content:
-            if isinstance(block, str):
-                pending_str_parts.append(block)
-            elif isinstance(block, dict):
-                flush_pending_str_parts()
-                text_val = block.get("text")
-                if isinstance(text_val, str):
-                    pieces.append(text_val)
-
-        flush_pending_str_parts()
-        return "\n".join(pieces)
-    return str(content)
+# Use the shared utility; keep the old name as an alias for backward compatibility.
+_extract_text = extract_text_from_content
 
 
 # Matches sentences that describe a file-upload *event* rather than general
@@ -169,7 +137,14 @@ class MemoryUpdater:
             # Remove markdown code blocks if present
             if response_text.startswith("```"):
                 lines = response_text.split("\n")
-                response_text = "\n".join(lines[1:-1] if lines[-1] == "```" else lines[1:])
+                # Skip first line (may contain language specifier like ```json)
+                lines = lines[1:]
+                # Strip closing fence (with possible trailing whitespace)
+                if lines and lines[-1].strip() == "```":
+                    lines = lines[:-1]
+                response_text = "\n".join(lines)
+                if not response_text.strip():
+                    response_text = "{}"
 
             update_data = json.loads(response_text)
 
@@ -209,7 +184,7 @@ class MemoryUpdater:
             Updated memory data.
         """
         config = get_memory_config()
-        now = datetime.utcnow().isoformat() + "Z"
+        now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
         # Update user sections
         user_updates = update_data.get("user", {})

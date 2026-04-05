@@ -16,7 +16,7 @@ import hashlib
 import json
 import logging
 import threading
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict
 from typing import override
 
 from langchain.agents import AgentState
@@ -58,7 +58,7 @@ def _hash_tool_calls(tool_calls: list[dict]) -> str:
         )
     )
     blob = json.dumps(normalized, sort_keys=True, default=str)
-    return hashlib.md5(blob.encode()).hexdigest()[:12]
+    return hashlib.sha256(blob.encode()).hexdigest()
 
 
 _WARNING_MSG = "[LOOP DETECTED] You are repeating the same tool calls. Stop calling tools and produce your final answer now. If you cannot complete the task, summarize what you accomplished so far."
@@ -95,7 +95,7 @@ class LoopDetectionMiddleware(AgentMiddleware[AgentState]):
         self._lock = threading.Lock()
         # Per-thread tracking using OrderedDict for LRU eviction
         self._history: OrderedDict[str, list[str]] = OrderedDict()
-        self._warned: dict[str, set[str]] = defaultdict(set)
+        self._warned: dict[str, set[str]] = {}
 
     def _get_thread_id(self, runtime: Runtime) -> str:
         """Extract thread_id from runtime context for per-thread tracking."""
@@ -164,6 +164,8 @@ class LoopDetectionMiddleware(AgentMiddleware[AgentState]):
                 return _HARD_STOP_MSG, True
 
             if count >= self.warn_threshold:
+                if thread_id not in self._warned:
+                    self._warned[thread_id] = set()
                 warned = self._warned[thread_id]
                 if call_hash not in warned:
                     warned.add(call_hash)

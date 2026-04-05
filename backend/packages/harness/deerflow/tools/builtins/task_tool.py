@@ -121,7 +121,7 @@ def task_tool(
     last_status = None
     last_message_count = 0  # Track how many AI messages we've already sent
     # Polling timeout: execution timeout + 60s buffer, checked every 5s
-    max_poll_count = (config.timeout_seconds + 60) // 5
+    max_poll_count = (config.timeout_seconds + 60) // 1
 
     logger.info(f"[trace={trace_id}] Started background task {task_id} (subagent={subagent_type}, timeout={config.timeout_seconds}s, polling_limit={max_poll_count} polls)")
 
@@ -179,7 +179,7 @@ def task_tool(
             return f"Task timed out. Error: {result.error}"
 
         # Still running, wait before next poll
-        time.sleep(5)  # Poll every 5 seconds
+        time.sleep(1)  # Poll every 1 second (reduced from 5s to minimize thread blocking)
         poll_count += 1
 
         # Polling timeout as a safety net (in case thread pool timeout doesn't work)

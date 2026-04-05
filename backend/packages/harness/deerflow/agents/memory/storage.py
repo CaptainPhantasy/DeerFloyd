@@ -4,7 +4,7 @@ import abc
 import json
 import logging
 import threading
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,7 @@ def create_empty_memory() -> dict[str, Any]:
     """Create an empty memory structure."""
     return {
         "version": "1.0",
-        "lastUpdated": datetime.utcnow().isoformat() + "Z",
+        "lastUpdated": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
         "user": {
             "workContext": {"summary": "", "updatedAt": ""},
             "personalContext": {"summary": "", "updatedAt": ""},
@@ -91,13 +91,12 @@ class FileMemoryStorage(MemoryStorage):
         """Load memory data from file."""
         file_path = self._get_memory_file_path(agent_name)
 
-        if not file_path.exists():
-            return create_empty_memory()
-
         try:
             with open(file_path, encoding="utf-8") as f:
                 data = json.load(f)
             return data
+        except FileNotFoundError:
+            return create_empty_memory()
         except (json.JSONDecodeError, OSError) as e:
             logger.warning("Failed to load memory file: %s", e)
             return create_empty_memory()
@@ -139,9 +138,10 @@ class FileMemoryStorage(MemoryStorage):
 
         try:
             file_path.parent.mkdir(parents=True, exist_ok=True)
-            memory_data["lastUpdated"] = datetime.utcnow().isoformat() + "Z"
+            memory_data["lastUpdated"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
-            temp_path = file_path.with_suffix(".tmp")
+            import uuid as _uuid
+            temp_path = file_path.with_suffix(f".{_uuid.uuid4().hex[:8]}.tmp")
             with open(temp_path, "w", encoding="utf-8") as f:
                 json.dump(memory_data, f, indent=2, ensure_ascii=False)
 

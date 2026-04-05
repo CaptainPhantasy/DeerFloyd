@@ -166,6 +166,7 @@ class AppConfig(BaseModel):
             except (TypeError, ValueError):
                 example_version = 0
         except Exception:
+            logger.debug("Could not read config.example.yaml for version check", exc_info=True)
             return
 
         if user_version < example_version:
@@ -284,7 +285,13 @@ def get_app_config() -> AppConfig:
                 _app_config_mtime,
                 current_mtime,
             )
-        _load_and_cache_app_config(str(resolved_path))
+        try:
+            _load_and_cache_app_config(str(resolved_path))
+        except (yaml.YAMLError, OSError) as e:
+            logger.error("Config reload failed, keeping previous config: %s", e)
+            if _app_config is not None:
+                return _app_config
+            raise
     return _app_config
 
 

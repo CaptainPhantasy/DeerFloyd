@@ -10,8 +10,19 @@ logger = logging.getLogger(__name__)
 
 _mcp_tools_cache: list[BaseTool] | None = None
 _cache_initialized = False
-_initialization_lock = asyncio.Lock()
+_initialization_lock: asyncio.Lock | None = None
+
+
+def _get_lock() -> asyncio.Lock:
+    """Get or create the initialization lock lazily."""
+    global _initialization_lock
+    if _initialization_lock is None:
+        _initialization_lock = asyncio.Lock()
+    return _initialization_lock
+
 _config_mtime: float | None = None  # Track config file modification time
+_init_failure_time: float | None = None  # When the last init failure occurred
+_INIT_BACKOFF_SECONDS = 30  # Don't retry init within this window
 
 
 def _get_config_mtime() -> float | None:
@@ -63,7 +74,7 @@ async def initialize_mcp_tools() -> list[BaseTool]:
     """
     global _mcp_tools_cache, _cache_initialized, _config_mtime
 
-    async with _initialization_lock:
+    async with _get_lock():
         if _cache_initialized:
             logger.info("MCP tools already initialized")
             return _mcp_tools_cache or []
@@ -101,6 +112,11 @@ def get_cached_mcp_tools() -> list[BaseTool]:
         reset_mcp_tools_cache()
 
     if not _cache_initialized:
+        global _init_failure_time
+        import time as _time
+        if _init_failure_time is not None and (_time.time() - _init_failure_time) < _INIT_BACKOFF_SECONDS:
+            logger.debug("MCP init in backoff window, returning empty tools")
+            return []
         logger.info("MCP tools not initialized, performing lazy initialization...")
         try:
             # Try to initialize in the current event loop
@@ -120,6 +136,7 @@ def get_cached_mcp_tools() -> list[BaseTool]:
             # No event loop exists, create one
             asyncio.run(initialize_mcp_tools())
         except Exception as e:
+            _init_failure_time = _time.time()
             logger.error(f"Failed to lazy-initialize MCP tools: {e}")
             return []
 

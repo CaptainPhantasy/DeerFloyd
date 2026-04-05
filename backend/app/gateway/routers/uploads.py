@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
+from app.gateway.path_utils import validate_thread_id
 from deerflow.config.paths import get_paths
 from deerflow.sandbox.sandbox_provider import get_sandbox_provider
 from deerflow.uploads.manager import (
@@ -39,13 +40,14 @@ async def upload_files(
     files: list[UploadFile] = File(...),
 ) -> UploadResponse:
     """Upload multiple files to a thread's uploads directory."""
+    validate_thread_id(thread_id)
     if not files:
         raise HTTPException(status_code=400, detail="No files provided")
 
     try:
         uploads_dir = ensure_uploads_dir(thread_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Upload validation failed")
     sandbox_uploads = get_paths().sandbox_uploads_dir(thread_id)
     uploaded_files = []
 
@@ -101,7 +103,7 @@ async def upload_files(
 
         except Exception as e:
             logger.error(f"Failed to upload {file.filename}: {e}")
-            raise HTTPException(status_code=500, detail=f"Failed to upload {file.filename}: {str(e)}")
+            raise HTTPException(status_code=500, detail="File upload failed")
 
     return UploadResponse(
         success=True,
@@ -113,10 +115,11 @@ async def upload_files(
 @router.get("/list", response_model=dict)
 async def list_uploaded_files(thread_id: str) -> dict:
     """List all files in a thread's uploads directory."""
+    validate_thread_id(thread_id)
     try:
         uploads_dir = get_uploads_dir(thread_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Failed to list uploads")
     result = list_files_in_dir(uploads_dir)
     enrich_file_listing(result, thread_id)
 
@@ -131,10 +134,11 @@ async def list_uploaded_files(thread_id: str) -> dict:
 @router.delete("/{filename}")
 async def delete_uploaded_file(thread_id: str, filename: str) -> dict:
     """Delete a file from a thread's uploads directory."""
+    validate_thread_id(thread_id)
     try:
         uploads_dir = get_uploads_dir(thread_id)
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Upload validation failed")
     try:
         return delete_file_safe(uploads_dir, filename, convertible_extensions=CONVERTIBLE_EXTENSIONS)
     except FileNotFoundError:
@@ -143,4 +147,4 @@ async def delete_uploaded_file(thread_id: str, filename: str) -> dict:
         raise HTTPException(status_code=400, detail="Invalid path")
     except Exception as e:
         logger.error(f"Failed to delete {filename}: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to delete {filename}: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete file")

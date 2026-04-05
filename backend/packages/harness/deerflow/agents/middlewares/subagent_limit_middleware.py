@@ -5,6 +5,7 @@ from typing import override
 
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
 
 from deerflow.subagents.executor import MAX_CONCURRENT_SUBAGENTS
@@ -64,7 +65,12 @@ class SubagentLimitMiddleware(AgentMiddleware[AgentState]):
 
         # Replace the AIMessage with truncated tool_calls (same id triggers replacement)
         updated_msg = last_msg.model_copy(update={"tool_calls": truncated_tool_calls})
-        return {"messages": [updated_msg]}
+        # Notify the LLM which tasks were dropped so it doesn't expect results
+        dropped_names = [tool_calls[i].get("name", "task") for i in indices_to_drop]
+        info_msg = HumanMessage(
+            content=f"[System] {dropped_count} task tool call(s) were dropped because the concurrent limit ({self.max_concurrent}) was exceeded. Dropped calls: {dropped_names}. Only the first {self.max_concurrent} tasks will execute."
+        )
+        return {"messages": [updated_msg, info_msg]}
 
     @override
     def after_model(self, state: AgentState, runtime: Runtime) -> dict | None:

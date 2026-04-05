@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -75,7 +77,7 @@ async def list_skills() -> SkillsListResponse:
         return SkillsListResponse(skills=[_skill_to_response(skill) for skill in skills])
     except Exception as e:
         logger.error(f"Failed to load skills: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to load skills: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to load skills")
 
 
 @router.get(
@@ -97,7 +99,7 @@ async def get_skill(skill_name: str) -> SkillResponse:
         raise
     except Exception as e:
         logger.error(f"Failed to get skill {skill_name}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to get skill: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to get skill")
 
 
 @router.put(
@@ -127,8 +129,14 @@ async def update_skill(skill_name: str, request: SkillUpdateRequest) -> SkillRes
             "skills": {name: {"enabled": skill_config.enabled} for name, skill_config in extensions_config.skills.items()},
         }
 
-        with open(config_path, "w", encoding="utf-8") as f:
-            json.dump(config_data, f, indent=2)
+        tmp_fd, tmp_path = tempfile.mkstemp(dir=str(config_path.parent), suffix=".tmp")
+        try:
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                json.dump(config_data, f, indent=2)
+            os.replace(tmp_path, str(config_path))
+        except BaseException:
+            os.unlink(tmp_path)
+            raise
 
         logger.info(f"Skills configuration updated and saved to: {config_path}")
         reload_extensions_config()
@@ -146,7 +154,7 @@ async def update_skill(skill_name: str, request: SkillUpdateRequest) -> SkillRes
         raise
     except Exception as e:
         logger.error(f"Failed to update skill {skill_name}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update skill: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to update skill")
 
 
 @router.post(
@@ -160,14 +168,14 @@ async def install_skill(request: SkillInstallRequest) -> SkillInstallResponse:
         skill_file_path = resolve_thread_virtual_path(request.thread_id, request.path)
         result = install_skill_from_archive(skill_file_path)
         return SkillInstallResponse(**result)
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except SkillAlreadyExistsError as e:
-        raise HTTPException(status_code=409, detail=str(e))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Skill installation failed")
+    except SkillAlreadyExistsError:
+        raise HTTPException(status_code=409, detail="Skill installation failed")
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Skill installation failed")
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Failed to install skill: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to install skill: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to install skill")

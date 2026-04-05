@@ -1,8 +1,10 @@
 """CRUD API for custom agents."""
 
 import logging
+import os
 import re
 import shutil
+import tempfile
 
 import yaml
 from fastapi import APIRouter, HTTPException
@@ -105,7 +107,7 @@ async def list_agents() -> AgentsListResponse:
         return AgentsListResponse(agents=[_agent_config_to_response(a) for a in agents])
     except Exception as e:
         logger.error(f"Failed to list agents: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to list agents: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to list agents")
 
 
 @router.get(
@@ -159,7 +161,7 @@ async def get_agent(name: str) -> AgentResponse:
         raise HTTPException(status_code=404, detail=f"Agent '{name}' not found")
     except Exception as e:
         logger.error(f"Failed to get agent '{name}': {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to get agent: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to get agent")
 
 
 @router.post(
@@ -202,8 +204,14 @@ async def create_agent_endpoint(request: AgentCreateRequest) -> AgentResponse:
             config_data["tool_groups"] = request.tool_groups
 
         config_file = agent_dir / "config.yaml"
-        with open(config_file, "w", encoding="utf-8") as f:
-            yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True)
+        tmp_fd, tmp_path = tempfile.mkstemp(dir=agent_dir, suffix=".tmp")
+        try:
+            with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True)
+            os.replace(tmp_path, config_file)
+        except BaseException:
+            os.unlink(tmp_path)
+            raise
 
         # Write SOUL.md
         soul_file = agent_dir / "SOUL.md"
@@ -221,7 +229,7 @@ async def create_agent_endpoint(request: AgentCreateRequest) -> AgentResponse:
         if agent_dir.exists():
             shutil.rmtree(agent_dir)
         logger.error(f"Failed to create agent '{request.name}': {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to create agent: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to create agent")
 
 
 @router.put(
@@ -271,8 +279,14 @@ async def update_agent(name: str, request: AgentUpdateRequest) -> AgentResponse:
                 updated["tool_groups"] = new_tool_groups
 
             config_file = agent_dir / "config.yaml"
-            with open(config_file, "w", encoding="utf-8") as f:
-                yaml.dump(updated, f, default_flow_style=False, allow_unicode=True)
+            tmp_fd, tmp_path = tempfile.mkstemp(dir=str(agent_dir), suffix=".tmp")
+            try:
+                with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                    yaml.dump(updated, f, default_flow_style=False, allow_unicode=True)
+                os.replace(tmp_path, str(config_file))
+            except BaseException:
+                os.unlink(tmp_path)
+                raise
 
         # Update SOUL.md if provided
         if request.soul is not None:
@@ -288,7 +302,7 @@ async def update_agent(name: str, request: AgentUpdateRequest) -> AgentResponse:
         raise
     except Exception as e:
         logger.error(f"Failed to update agent '{name}': {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update agent: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to update agent")
 
 
 class UserProfileResponse(BaseModel):
@@ -323,7 +337,7 @@ async def get_user_profile() -> UserProfileResponse:
         return UserProfileResponse(content=raw or None)
     except Exception as e:
         logger.error(f"Failed to read user profile: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to read user profile: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to read user profile")
 
 
 @router.put(
@@ -349,7 +363,7 @@ async def update_user_profile(request: UserProfileUpdateRequest) -> UserProfileR
         return UserProfileResponse(content=request.content or None)
     except Exception as e:
         logger.error(f"Failed to update user profile: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to update user profile: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to update user profile")
 
 
 @router.delete(
@@ -380,4 +394,4 @@ async def delete_agent(name: str) -> None:
         logger.info(f"Deleted agent '{name}' from {agent_dir}")
     except Exception as e:
         logger.error(f"Failed to delete agent '{name}': {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to delete agent: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to delete agent")

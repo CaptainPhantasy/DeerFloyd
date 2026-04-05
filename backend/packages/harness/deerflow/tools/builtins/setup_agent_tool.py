@@ -1,4 +1,6 @@
 import logging
+import os as _os
+import tempfile as _tempfile
 
 import yaml
 from langchain_core.messages import ToolMessage
@@ -38,8 +40,14 @@ def setup_agent(
                 config_data["description"] = description
 
             config_file = agent_dir / "config.yaml"
-            with open(config_file, "w", encoding="utf-8") as f:
-                yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True)
+            tmp_fd, tmp_path = _tempfile.mkstemp(dir=str(agent_dir), suffix=".tmp")
+            try:
+                with _os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+                    yaml.dump(config_data, f, default_flow_style=False, allow_unicode=True)
+                _os.replace(tmp_path, str(config_file))
+            except BaseException:
+                _os.unlink(tmp_path)
+                raise
 
         soul_file = agent_dir / "SOUL.md"
         soul_file.write_text(soul, encoding="utf-8")

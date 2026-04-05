@@ -50,20 +50,20 @@ def _make_e2e_config() -> AppConfig:
     All LLM connection details come from environment variables so that both
     internal CI and external contributors can run the tests:
 
-    - ``E2E_MODEL_NAME``  (default: ``volcengine-ark``)
+    - ``E2E_MODEL_NAME``  (default: ``gpt-4o-mini``)
     - ``E2E_MODEL_USE``   (default: ``langchain_openai:ChatOpenAI``)
-    - ``E2E_MODEL_ID``    (default: ``ep-20251211175242-llcmh``)
-    - ``E2E_BASE_URL``    (default: ``https://ark-cn-beijing.bytedance.net/api/v3``)
+    - ``E2E_MODEL_ID``    (default: ``gpt-4o-mini``)
+    - ``E2E_BASE_URL``    (default: ``https://api.openai.com/v1``)
     - ``OPENAI_API_KEY``  (required for LLM tests)
     """
     return AppConfig(
         models=[
             ModelConfig(
-                name=os.getenv("E2E_MODEL_NAME", "volcengine-ark"),
+                name=os.getenv("E2E_MODEL_NAME", "gpt-4o-mini"),
                 display_name="E2E Test Model",
                 use=os.getenv("E2E_MODEL_USE", "langchain_openai:ChatOpenAI"),
-                model=os.getenv("E2E_MODEL_ID", "ep-20251211175242-llcmh"),
-                base_url=os.getenv("E2E_BASE_URL", "https://ark-cn-beijing.bytedance.net/api/v3"),
+                model=os.getenv("E2E_MODEL_ID", "gpt-4o-mini"),
+                base_url=os.getenv("E2E_BASE_URL", "https://api.openai.com/v1"),
                 api_key=os.getenv("OPENAI_API_KEY", ""),
                 max_tokens=512,
                 temperature=0.7,
@@ -118,7 +118,12 @@ def e2e_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr("deerflow.config.summarization_config._summarization_config", SummarizationConfig(enabled=False))
 
-    # 6. Exclude TitleMiddleware from the chain.
+    # 6. Disable MCP tools (ambient MCP servers can push the tool count past
+    #    OpenAI's 128-tool limit, causing BadRequestError in CI/local envs).
+    monkeypatch.setattr("deerflow.mcp.cache._cache_initialized", True)
+    monkeypatch.setattr("deerflow.mcp.cache._mcp_tools_cache", [])
+
+    # 7. Exclude TitleMiddleware from the chain.
     #    It triggers an extra LLM call to generate a thread title, which adds
     #    non-determinism and cost to E2E tests (title generation is already
     #    disabled via TitleConfig above, but the middleware still participates
@@ -183,7 +188,9 @@ class TestBasicChat:
                 assert "messages" in event.data
                 assert "artifacts" in event.data
             elif event.type == "end":
-                assert event.data == {}
+                # The end event may carry usage metadata from providers
+                # that report token counts (e.g., OpenAI).
+                assert isinstance(event.data, dict)
 
     @requires_llm
     def test_multi_turn_stateless(self, client):
@@ -608,15 +615,15 @@ class TestConfigManagement:
         result = c.list_models()
         assert "models" in result
         assert len(result["models"]) == 1
-        assert result["models"][0]["name"] == "volcengine-ark"
+        assert result["models"][0]["name"] == "gpt-4o-mini"
         assert result["models"][0]["display_name"] == "E2E Test Model"
 
     def test_get_model_found(self, e2e_env):
         """get_model() returns the model when it exists."""
         c = DeerFlowClient(checkpointer=None, thinking_enabled=False)
-        model = c.get_model("volcengine-ark")
+        model = c.get_model("gpt-4o-mini")
         assert model is not None
-        assert model["name"] == "volcengine-ark"
+        assert model["name"] == "gpt-4o-mini"
         assert model["supports_thinking"] is False
 
     def test_get_model_not_found(self, e2e_env):

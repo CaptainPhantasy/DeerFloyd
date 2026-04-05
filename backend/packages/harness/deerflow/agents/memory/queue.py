@@ -1,12 +1,22 @@
 """Memory update queue with debounce mechanism."""
 
+import atexit
+import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from deerflow.config.memory_config import get_memory_config
+
+logger = logging.getLogger(__name__)
+
+# Dedicated thread pool for memory update processing so the timer thread
+# is not blocked by synchronous LLM calls (BUG-016).
+_memory_worker_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="memory-update-")
+atexit.register(lambda: _memory_worker_pool.shutdown(wait=True, cancel_futures=True))
 
 
 @dataclass
@@ -15,7 +25,7 @@ class ConversationContext:
 
     thread_id: str
     messages: list[Any]
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     agent_name: str | None = None
 
 
@@ -61,7 +71,7 @@ class MemoryUpdateQueue:
             # Reset or start the debounce timer
             self._reset_timer()
 
-        print(f"Memory update queued for thread {thread_id}, queue size: {len(self._queue)}")
+        logger.info("Memory update queued for thread %s, queue size: %d", thread_id, len(self._queue))
 
     def _reset_timer(self) -> None:
         """Reset the debounce timer."""
@@ -79,13 +89,14 @@ class MemoryUpdateQueue:
         self._timer.daemon = True
         self._timer.start()
 
-        print(f"Memory update timer set for {config.debounce_seconds}s")
+        logger.debug("Memory update timer set for %ds", config.debounce_seconds)
 
     def _process_queue(self) -> None:
-        """Process all queued conversation contexts."""
-        # Import here to avoid circular dependency
-        from deerflow.agents.memory.updater import MemoryUpdater
+        """Process all queued conversation contexts.
 
+        Dispatches work to a dedicated thread pool so the timer thread is not
+        blocked by synchronous LLM calls.
+        """
         with self._lock:
             if self._processing:
                 # Already processing, reschedule
@@ -100,33 +111,39 @@ class MemoryUpdateQueue:
             self._queue.clear()
             self._timer = None
 
-        print(f"Processing {len(contexts_to_process)} queued memory updates")
+        logger.info("Processing %d queued memory updates", len(contexts_to_process))
 
-        try:
-            updater = MemoryUpdater()
+        def _do_process():
+            # Import here to avoid circular dependency
+            from deerflow.agents.memory.updater import MemoryUpdater
 
-            for context in contexts_to_process:
-                try:
-                    print(f"Updating memory for thread {context.thread_id}")
-                    success = updater.update_memory(
-                        messages=context.messages,
-                        thread_id=context.thread_id,
-                        agent_name=context.agent_name,
-                    )
-                    if success:
-                        print(f"Memory updated successfully for thread {context.thread_id}")
-                    else:
-                        print(f"Memory update skipped/failed for thread {context.thread_id}")
-                except Exception as e:
-                    print(f"Error updating memory for thread {context.thread_id}: {e}")
+            try:
+                updater = MemoryUpdater()
 
-                # Small delay between updates to avoid rate limiting
-                if len(contexts_to_process) > 1:
-                    time.sleep(0.5)
+                for context in contexts_to_process:
+                    try:
+                        logger.info("Updating memory for thread %s", context.thread_id)
+                        success = updater.update_memory(
+                            messages=context.messages,
+                            thread_id=context.thread_id,
+                            agent_name=context.agent_name,
+                        )
+                        if success:
+                            logger.info("Memory updated successfully for thread %s", context.thread_id)
+                        else:
+                            logger.warning("Memory update skipped/failed for thread %s", context.thread_id)
+                    except Exception:
+                        logger.exception("Error updating memory for thread %s", context.thread_id)
 
-        finally:
-            with self._lock:
-                self._processing = False
+                    # Small delay between updates to avoid rate limiting
+                    if len(contexts_to_process) > 1:
+                        time.sleep(0.5)
+
+            finally:
+                with self._lock:
+                    self._processing = False
+
+        _memory_worker_pool.submit(_do_process)
 
     def flush(self) -> None:
         """Force immediate processing of the queue.
@@ -137,8 +154,30 @@ class MemoryUpdateQueue:
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
+            # Snapshot and clear queue while still holding the lock
+            # to prevent new additions from racing with the flush.
+            if not self._queue or self._processing:
+                return
+            self._processing = True
+            contexts_to_process = self._queue.copy()
+            self._queue.clear()
 
-        self._process_queue()
+        # Process outside the lock
+        from deerflow.agents.memory.updater import MemoryUpdater
+        try:
+            updater = MemoryUpdater()
+            for context in contexts_to_process:
+                try:
+                    updater.update_memory(
+                        messages=context.messages,
+                        thread_id=context.thread_id,
+                        agent_name=context.agent_name,
+                    )
+                except Exception:
+                    logger.exception("Error updating memory for thread %s", context.thread_id)
+        finally:
+            with self._lock:
+                self._processing = False
 
     def clear(self) -> None:
         """Clear the queue without processing.

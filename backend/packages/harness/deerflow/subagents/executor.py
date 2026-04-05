@@ -1,6 +1,7 @@
 """Subagent execution engine."""
 
 import asyncio
+import atexit
 import logging
 import threading
 import uuid
@@ -63,16 +64,28 @@ class SubagentResult:
             self.ai_messages = []
 
 
-# Global storage for background task results
+# Global storage for background task results (capped with TTL eviction)
+_MAX_COMPLETED_TASKS = 500  # Soft cap; oldest completed tasks are evicted first
+_COMPLETED_TASK_TTL_SECONDS = 3600  # Remove completed tasks after 1 hour
 _background_tasks: dict[str, SubagentResult] = {}
 _background_tasks_lock = threading.Lock()
 
 # Thread pool for background task scheduling and orchestration
-_scheduler_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="subagent-scheduler-")
+# Scheduler threads mostly sleep waiting for execution futures, so 50 is cheap and avoids
+# head-of-line blocking when all workers are blocked on long-running subagent executions.
+_scheduler_pool = ThreadPoolExecutor(max_workers=50, thread_name_prefix="subagent-scheduler-")
 
 # Thread pool for actual subagent execution (with timeout support)
 # Larger pool to avoid blocking when scheduler submits execution tasks
 _execution_pool = ThreadPoolExecutor(max_workers=3, thread_name_prefix="subagent-exec-")
+
+
+def _shutdown_pools() -> None:
+    """Shut down thread pools on process exit."""
+    _scheduler_pool.shutdown(wait=True, cancel_futures=True)
+    _execution_pool.shutdown(wait=True, cancel_futures=True)
+
+atexit.register(_shutdown_pools)
 
 
 def _filter_tools(
@@ -150,7 +163,7 @@ class SubagentExecutor:
         self.thread_data = thread_data
         self.thread_id = thread_id
         # Generate trace_id if not provided (for top-level calls)
-        self.trace_id = trace_id or str(uuid.uuid4())[:8]
+        self.trace_id = trace_id or str(uuid.uuid4())[:16]
 
         # Filter tools based on config
         self.tools = _filter_tools(
@@ -215,7 +228,7 @@ class SubagentExecutor:
             result = result_holder
         else:
             # Create a new result for synchronous execution
-            task_id = str(uuid.uuid4())[:8]
+            task_id = str(uuid.uuid4())[:16]
             result = SubagentResult(
                 task_id=task_id,
                 trace_id=self.trace_id,
@@ -371,6 +384,15 @@ class SubagentExecutor:
         # an async context where an event loop already exists). Subagent execution
         # errors are handled within _aexecute() and returned as FAILED status.
         try:
+            try:
+                loop = asyncio.get_running_loop()
+            except RuntimeError:
+                loop = None
+            if loop is not None:
+                # Already in an async context — run _aexecute in a fresh thread
+                # with its own event loop to avoid nested-loop RuntimeError.
+                future = _execution_pool.submit(asyncio.run, self._aexecute(task, result_holder))
+                return future.result()
             return asyncio.run(self._aexecute(task, result_holder))
         except Exception as e:
             logger.exception(f"[trace={self.trace_id}] Subagent {self.config.name} execution failed")
@@ -379,7 +401,7 @@ class SubagentExecutor:
                 result = result_holder
             else:
                 result = SubagentResult(
-                    task_id=str(uuid.uuid4())[:8],
+                    task_id=str(uuid.uuid4())[:16],
                     trace_id=self.trace_id,
                     status=SubagentStatus.FAILED,
                 )
@@ -398,9 +420,10 @@ class SubagentExecutor:
         Returns:
             Task ID that can be used to check status later.
         """
+        _evict_stale_tasks()
         # Use provided task_id or generate a new one
         if task_id is None:
-            task_id = str(uuid.uuid4())[:8]
+            task_id = str(uuid.uuid4())[:16]
 
         # Create initial pending result
         result = SubagentResult(
@@ -514,3 +537,24 @@ def cleanup_background_task(task_id: str) -> None:
                 task_id,
                 result.status.value if hasattr(result.status, "value") else result.status,
             )
+
+
+def _evict_stale_tasks() -> None:
+    """Remove completed tasks older than TTL and enforce size cap."""
+    now = datetime.now()
+    with _background_tasks_lock:
+        to_remove = []
+        for task_id, result in _background_tasks.items():
+            if result.completed_at is not None:
+                age = (now - result.completed_at).total_seconds()
+                if age > _COMPLETED_TASK_TTL_SECONDS:
+                    to_remove.append(task_id)
+        for task_id in to_remove:
+            del _background_tasks[task_id]
+        # Enforce size cap on completed tasks
+        if len(_background_tasks) > _MAX_COMPLETED_TASKS:
+            completed = [(tid, r) for tid, r in _background_tasks.items() if r.completed_at is not None]
+            completed.sort(key=lambda x: x[1].completed_at or now)
+            excess = len(_background_tasks) - _MAX_COMPLETED_TASKS
+            for tid, _ in completed[:excess]:
+                del _background_tasks[tid]

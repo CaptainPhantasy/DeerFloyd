@@ -151,7 +151,16 @@ This gateway provides custom endpoints for models, MCP configuration, skills, an
         ],
     )
 
-    # CORS is handled by nginx - no need for FastAPI middleware
+    # CORS safety net: nginx handles CORS in production, but this middleware
+    # protects against direct access when nginx is bypassed (dev, testing).
+    from fastapi.middleware.cors import CORSMiddleware
+    cors_origins = get_gateway_config().cors_origins
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     # Include routers
     # Models API is mounted at /api/models
