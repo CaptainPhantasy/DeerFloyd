@@ -421,11 +421,21 @@ def validate_local_tool_path(path: str, thread_data: ThreadDataState | None, *, 
             raise PermissionError(f"Write access to ACP workspace is not allowed: {path}")
         return
 
+    # Source drive — strictly read-only (maps to /Volumes/Storage/)
+    if path == "/mnt/source" or path.startswith("/mnt/source/"):
+        if not read_only:
+            raise PermissionError(f"Write access to source drive is not allowed: {path}")
+        return
+
+    # Workbench drive — read-write (maps to /Volumes/SanDisk1Tb/deerflow-workbench/)
+    if path == "/mnt/workbench" or path.startswith("/mnt/workbench/"):
+        return
+
     # User-data paths
     if path.startswith(f"{VIRTUAL_PATH_PREFIX}/"):
         return
 
-    raise PermissionError(f"Only paths under {VIRTUAL_PATH_PREFIX}/, {_get_skills_container_path()}/, or {_ACP_WORKSPACE_VIRTUAL_PATH}/ are allowed")
+    raise PermissionError(f"Only paths under {VIRTUAL_PATH_PREFIX}/, {_get_skills_container_path()}/, /mnt/source/ (read-only), /mnt/workbench/, or {_ACP_WORKSPACE_VIRTUAL_PATH}/ are allowed")
 
 
 def _validate_resolved_user_data_path(resolved: Path, thread_data: ThreadDataState) -> None:
@@ -494,6 +504,14 @@ def validate_local_bash_command_paths(command: str, thread_data: ThreadDataState
 
         # Allow ACP workspace path (path-traversal check only)
         if _is_acp_workspace_path(absolute_path):
+            _reject_path_traversal(absolute_path)
+            continue
+
+        # Allow source drive (read-only) and workbench drive (read-write)
+        if absolute_path == "/mnt/source" or absolute_path.startswith("/mnt/source/"):
+            _reject_path_traversal(absolute_path)
+            continue
+        if absolute_path == "/mnt/workbench" or absolute_path.startswith("/mnt/workbench/"):
             _reject_path_traversal(absolute_path)
             continue
 

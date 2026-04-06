@@ -18,7 +18,8 @@ class LocalSandboxProvider(SandboxProvider):
         """
         Setup path mappings for local sandbox.
 
-        Maps container paths to actual local paths, including skills directory.
+        Maps container paths to actual local paths, including skills directory
+        and custom drive mounts for controlled filesystem access.
 
         Returns:
             Dictionary of path mappings
@@ -39,6 +40,20 @@ class LocalSandboxProvider(SandboxProvider):
         except Exception as e:
             # Log but don't fail if config loading fails
             logger.warning("Could not setup skills path mapping: %s", e, exc_info=True)
+
+        # Custom drive mounts — read-only enforcement is in tools.py
+        # /mnt/source -> /Volumes/Storage/ (READ-ONLY — enforced by tools.py)
+        import os
+        source_path = "/Volumes/Storage"
+        if os.path.isdir(source_path):
+            mappings["/mnt/source"] = source_path
+            logger.info("Mapped /mnt/source -> %s (read-only)", source_path)
+
+        # /mnt/workbench -> /Volumes/SanDisk1Tb/deerflow-workbench/ (READ-WRITE)
+        workbench_path = "/Volumes/SanDisk1Tb/deerflow-workbench"
+        if os.path.isdir(workbench_path):
+            mappings["/mnt/workbench"] = workbench_path
+            logger.info("Mapped /mnt/workbench -> %s (read-write)", workbench_path)
 
         return mappings
 

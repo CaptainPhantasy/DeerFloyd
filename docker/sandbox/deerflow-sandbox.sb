@@ -1,0 +1,63 @@
+;; DeerFlow Agent Sandbox Profile
+;; Layer 3: Kernel-enforced process isolation via sandbox-exec
+;;
+;; Architecture:
+;;   /Volumes/Storage          = THE VAULT (read-only, kernel-enforced)
+;;   /Volumes/SanDisk1Tb/deerflow-workbench = THE WORK ZONE (read-write)
+;;   /Users/douglastalley      = BLOCKED (no personal file access)
+;;   /System, /usr, /bin       = BLOCKED for writes
+;;
+;; Path strategy:
+;;   Uses direct /Volumes paths. No synthetic.conf, no /mnt.
+;;   Avoids system-level modification that breaks on macOS updates.
+;;
+;; Combined with:
+;;   Layer 1: deerflow-agent user (UID 599, no home, no shell)
+;;   Layer 2: This sandbox profile (kernel-enforced)
+;;   Python:  tools.py PermissionError on /mnt/source writes (defense in depth)
+
+(version 1)
+(allow default)
+
+;; =====================================================================
+;; THE VAULT — /Volumes/Storage is READ-ONLY
+;; This is the Hard Gate. Kernel-enforced. No Python bypass. No escape.
+;; =====================================================================
+
+;; Explicit read allow — agents CAN read source code, configs, skills
+(allow file-read*
+  (subpath "/Volumes/Storage"))
+
+;; Explicit write deny — the Hard Gate
+;; Even root-level Python exploits hit "Read-only file system" here
+(deny file-write*
+  (subpath "/Volumes/Storage"))
+
+;; =====================================================================
+;; THE WORK ZONE — /Volumes/SanDisk1Tb/deerflow-workbench
+;; Agents write here. Scratch space. Merge to vault is manual.
+;; =====================================================================
+(allow file-write*
+  (subpath "/Volumes/SanDisk1Tb/deerflow-workbench"))
+
+;; =====================================================================
+;; DEERFLOW INSTALLATION — read-write for runtime state
+;; Threads, memory, logs, agent state live here
+;; =====================================================================
+(allow file-read* file-write*
+  (subpath "/Volumes/SanDisk1Tb/deerflow"))
+
+;; =====================================================================
+;; BLOCKED ZONES
+;; =====================================================================
+
+;; Personal files — SSH keys, browser data, credentials, dotfiles
+(deny file-read* file-write*
+  (subpath "/Users/douglastalley"))
+
+;; System directories — no modification
+(deny file-write*
+  (subpath "/System")
+  (subpath "/usr")
+  (subpath "/bin")
+  (subpath "/sbin"))
