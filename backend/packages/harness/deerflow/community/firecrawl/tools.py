@@ -1,9 +1,9 @@
 import json
 
-from firecrawl import FirecrawlApp
 from langchain.tools import tool
 
 from deerflow.config import get_app_config
+from firecrawl import FirecrawlApp
 
 
 def _get_firecrawl_client() -> FirecrawlApp:

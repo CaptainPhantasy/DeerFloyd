@@ -1,9 +1,9 @@
 import json
 
 from langchain.tools import tool
-from tavily import TavilyClient
 
 from deerflow.config import get_app_config
+from tavily import TavilyClient
 
 
 def _get_tavily_client() -> TavilyClient:

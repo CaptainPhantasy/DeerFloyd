@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertCircleIcon, CheckIcon, Loader2Icon, PlayIcon, RefreshCwIcon, XIcon, ZapIcon } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertCircleIcon, CheckIcon, Loader2Icon, RefreshCwIcon, XIcon, ZapIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,6 @@ import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useI18n } from "@/core/i18n/hooks";
 import { cn } from "@/lib/utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { SettingsSection } from "./settings-section";
 
@@ -520,19 +520,19 @@ function RoleRow({
         </SelectContent>
       </Select>
       {/* Test result indicator */}
-      {testResult && testResult.status === "pass" && (
+      {testResult?.status === "pass" && (
         <span className="flex items-center gap-1 text-xs text-green-600" title={`${testResult.latency_ms}ms`}>
           <CheckIcon className="size-3.5" />
           {testResult.latency_ms}ms
         </span>
       )}
-      {testResult && testResult.status === "fail" && (
+      {testResult?.status === "fail" && (
         <span className="flex items-center gap-1 text-xs text-red-500" title={testResult.error ?? "Failed"}>
           <AlertCircleIcon className="size-3.5" />
           Fail
         </span>
       )}
-      {testResult && testResult.status === "unassigned" && (
+      {testResult?.status === "unassigned" && (
         <span className="text-muted-foreground text-xs">--</span>
       )}
       {entry.assigned && (
