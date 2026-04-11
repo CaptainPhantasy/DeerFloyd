@@ -1,6 +1,5 @@
 """Tests for the Composio integration tool."""
 
-
 from deerflow.tools.builtins.composio_tool import ComposioActionTool, get_composio_tools
 
 
@@ -11,7 +10,7 @@ class TestComposioActionTool:
         assert "Composio" in tool.description
 
     def test_missing_composio_package(self, monkeypatch):
-        """When composio-langchain is not installed, tool returns error."""
+        """When composio is not installed, tool returns error."""
         import deerflow.tools.builtins.composio_tool as mod
 
         original = mod._COMPOSIO_AVAILABLE

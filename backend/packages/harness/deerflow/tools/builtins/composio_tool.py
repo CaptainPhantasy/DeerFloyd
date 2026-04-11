@@ -23,12 +23,13 @@ from pydantic import Field
 logger = logging.getLogger(__name__)
 
 _COMPOSIO_AVAILABLE = False
+_Composio = None
 try:
-    from composio_langchain import Action, ComposioToolSet
+    from composio import Composio as _Composio  # noqa: N811
 
     _COMPOSIO_AVAILABLE = True
 except ImportError:
-    logger.info("composio-langchain not installed — Composio tools disabled. Run: pip install composio-langchain")
+    logger.info("composio not installed — Composio tools disabled. Run: pip install composio-langchain")
 
 
 class ComposioActionTool(BaseTool):
@@ -56,20 +57,17 @@ class ComposioActionTool(BaseTool):
 
     def _run(self, action: str = "", params: dict | None = None, **kwargs) -> str:
         if not _COMPOSIO_AVAILABLE:
-            return "Error: composio-langchain is not installed. Run: pip install composio-langchain"
+            return "Error: composio is not installed. Run: pip install composio-langchain"
 
         if not self.api_key:
-            return "Error: COMPOSIO_API_KEY not set. Run: composio login"
+            return "Error: COMPOSIO_API_KEY not set. Set it in .env"
 
         if not action:
             return "Error: 'action' parameter is required. Example: GITHUB_CREATE_ISSUE"
 
         try:
-            toolset = ComposioToolSet(api_key=self.api_key)
-            result = toolset.execute_action(
-                action=Action(action),
-                params=params or {},
-            )
+            client = _Composio(api_key=self.api_key)
+            result = client.actions.execute(action_id=action, params=params or {})
             return str(result)
         except Exception as e:
             logger.exception("Composio action failed: %s", action)
@@ -79,18 +77,14 @@ class ComposioActionTool(BaseTool):
         return self._run(action=action, params=params, **kwargs)
 
 
-def get_composio_tools(actions: list[str] | None = None) -> list[BaseTool]:
-    """Get Composio tools for specific actions.
+def get_composio_tools() -> list[BaseTool]:
+    """Get Composio tools.
 
-    If composio-langchain is installed and configured, returns LangChain-compatible
-    tools for the specified actions. Otherwise returns an empty list.
-
-    Args:
-        actions: List of Composio action names (e.g., ["GITHUB_CREATE_ISSUE"]).
-                 If None, returns the generic ComposioActionTool.
+    If composio is installed and COMPOSIO_API_KEY is set, returns the
+    ComposioActionTool. Otherwise returns an empty list.
 
     Returns:
-        List of BaseTool instances.
+        List containing ComposioActionTool, or empty list.
     """
     if not _COMPOSIO_AVAILABLE:
         logger.info("Composio not available — returning empty tool list")
@@ -101,15 +95,7 @@ def get_composio_tools(actions: list[str] | None = None) -> list[BaseTool]:
         logger.info("COMPOSIO_API_KEY not set — returning empty tool list")
         return []
 
-    if actions is None:
-        return [ComposioActionTool(api_key=api_key)]
-
-    try:
-        toolset = ComposioToolSet(api_key=api_key)
-        return toolset.get_tools(actions=[Action(a) for a in actions])
-    except Exception:
-        logger.exception("Failed to load Composio tools")
-        return []
+    return [ComposioActionTool(api_key=api_key)]
 
 
 # Singleton for config.yaml tool resolution
