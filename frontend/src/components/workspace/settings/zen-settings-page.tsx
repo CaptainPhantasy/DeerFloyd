@@ -1,7 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircleIcon, CheckIcon, Loader2Icon, RefreshCwIcon, XIcon, ZapIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  Loader2Icon,
+  RefreshCwIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -107,7 +114,14 @@ async function testAllRoles(): Promise<TestRolesResponse> {
 // Provider filter logic
 // ---------------------------------------------------------------------------
 
-type ProviderFilter = "all" | "gpt" | "claude" | "gemini" | "other" | "zen" | "portkey";
+type ProviderFilter =
+  | "all"
+  | "gpt"
+  | "claude"
+  | "gemini"
+  | "other"
+  | "zen"
+  | "portkey";
 
 function getProviderFilter(model: ZenModel): ProviderFilter {
   const p = model.provider.toLowerCase();
@@ -125,7 +139,15 @@ function matchesFilter(model: ZenModel, filter: ProviderFilter): boolean {
 }
 
 function countByProvider(models: ZenModel[]): Record<ProviderFilter, number> {
-  const counts: Record<ProviderFilter, number> = { all: 0, gpt: 0, claude: 0, gemini: 0, other: 0, zen: 0, portkey: 0 };
+  const counts: Record<ProviderFilter, number> = {
+    all: 0,
+    gpt: 0,
+    claude: 0,
+    gemini: 0,
+    other: 0,
+    zen: 0,
+    portkey: 0,
+  };
   for (const m of models) {
     counts[getProviderFilter(m)]++;
     counts[m.source === "portkey" ? "portkey" : "zen"]++;
@@ -151,7 +173,9 @@ export function ZenSettingsPage() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<ProviderFilter>("all");
-  const [testResults, setTestResults] = useState<Record<string, RoleTestResult>>({});
+  const [testResults, setTestResults] = useState<
+    Record<string, RoleTestResult>
+  >({});
 
   const {
     data: models = [],
@@ -231,16 +255,24 @@ export function ZenSettingsPage() {
           <div className="flex flex-col items-center gap-4 py-12 text-center">
             <AlertCircleIcon className="text-muted-foreground size-10" />
             <div className="space-y-1">
-              <p className="text-sm font-medium">Unable to connect to Zen API</p>
+              <p className="text-sm font-medium">
+                Unable to connect to Zen API
+              </p>
               <p className="text-muted-foreground text-xs">
-                Ensure <code className="bg-muted rounded px-1 py-0.5">deerflow_integration.py</code> is running on port 8464.
+                Ensure{" "}
+                <code className="bg-muted rounded px-1 py-0.5">
+                  deerflow_integration.py
+                </code>{" "}
+                is running on port 8464.
               </p>
             </div>
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
-                void queryClient.invalidateQueries({ queryKey: ["zen-models"] });
+                void queryClient.invalidateQueries({
+                  queryKey: ["zen-models"],
+                });
                 void queryClient.invalidateQueries({ queryKey: ["zen-roles"] });
               }}
             >
@@ -287,11 +319,19 @@ export function ZenSettingsPage() {
           >
             <ToggleGroupItem value="all">All ({counts.all})</ToggleGroupItem>
             <ToggleGroupItem value="zen">Zen ({counts.zen})</ToggleGroupItem>
-            <ToggleGroupItem value="portkey">Portkey ({counts.portkey})</ToggleGroupItem>
+            <ToggleGroupItem value="portkey">
+              Portkey ({counts.portkey})
+            </ToggleGroupItem>
             <ToggleGroupItem value="gpt">GPT ({counts.gpt})</ToggleGroupItem>
-            <ToggleGroupItem value="claude">Claude ({counts.claude})</ToggleGroupItem>
-            <ToggleGroupItem value="gemini">Gemini ({counts.gemini})</ToggleGroupItem>
-            <ToggleGroupItem value="other">Other ({counts.other})</ToggleGroupItem>
+            <ToggleGroupItem value="claude">
+              Claude ({counts.claude})
+            </ToggleGroupItem>
+            <ToggleGroupItem value="gemini">
+              Gemini ({counts.gemini})
+            </ToggleGroupItem>
+            <ToggleGroupItem value="other">
+              Other ({counts.other})
+            </ToggleGroupItem>
           </ToggleGroup>
 
           <div className="flex-1" />
@@ -302,7 +342,12 @@ export function ZenSettingsPage() {
             disabled={refreshMutation.isPending}
             onClick={() => refreshMutation.mutate()}
           >
-            <RefreshCwIcon className={cn("mr-2 size-3", refreshMutation.isPending && "animate-spin")} />
+            <RefreshCwIcon
+              className={cn(
+                "mr-2 size-3",
+                refreshMutation.isPending && "animate-spin",
+              )}
+            />
             Refresh
           </Button>
         </div>
@@ -314,7 +359,9 @@ export function ZenSettingsPage() {
               key={model.model}
               model={model}
               roles={roles}
-              onAssign={(role) => assignMutation.mutate({ role, modelId: model.model })}
+              onAssign={(role) =>
+                assignMutation.mutate({ role, modelId: model.model })
+              }
             />
           ))}
         </div>
@@ -349,13 +396,22 @@ export function ZenSettingsPage() {
           </Button>
           {testMutation.isSuccess && (
             <span className="text-xs">
-              <span className={testMutation.data.passed === testMutation.data.total_assigned ? "text-green-600" : "text-yellow-600"}>
-                {testMutation.data.passed}/{testMutation.data.total_assigned} passed
+              <span
+                className={
+                  testMutation.data.passed === testMutation.data.total_assigned
+                    ? "text-green-600"
+                    : "text-yellow-600"
+                }
+              >
+                {testMutation.data.passed}/{testMutation.data.total_assigned}{" "}
+                passed
               </span>
             </span>
           )}
           {testMutation.isError && (
-            <span className="text-xs text-red-500">Test failed — is Zen API running?</span>
+            <span className="text-xs text-red-500">
+              Test failed — is Zen API running?
+            </span>
           )}
         </div>
         <div className="space-y-2">
@@ -364,7 +420,9 @@ export function ZenSettingsPage() {
               key={entry.role}
               entry={entry}
               models={models}
-              onAssign={(modelId) => assignMutation.mutate({ role: entry.role, modelId })}
+              onAssign={(modelId) =>
+                assignMutation.mutate({ role: entry.role, modelId })
+              }
               onClear={() => clearMutation.mutate(entry.role)}
               isPending={assignMutation.isPending || clearMutation.isPending}
               testResult={testResults[entry.role]}
@@ -416,13 +474,15 @@ function ModelCard({
       <div className="flex items-start gap-3">
         <img
           alt={`${model.provider} logo`}
-          className="size-5 rounded-full bg-background p-0.5 ring-1 dark:invert"
+          className="bg-background size-5 rounded-full p-0.5 ring-1 dark:invert"
           height={20}
           width={20}
           src={`https://models.dev/logos/${providerToLogoKey(model.provider)}.svg`}
         />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold">{model.display_name}</div>
+          <div className="truncate text-sm font-semibold">
+            {model.display_name}
+          </div>
           <div className="text-muted-foreground text-xs">{model.model}</div>
         </div>
       </div>
@@ -437,22 +497,35 @@ function ModelCard({
       <div className="flex flex-wrap gap-1">
         <Badge
           variant={model.source === "portkey" ? "default" : "outline"}
-          className={cn("text-[10px]", model.source === "portkey" ? "bg-purple-600 text-white" : "border-green-600 text-green-600")}
+          className={cn(
+            "text-[10px]",
+            model.source === "portkey"
+              ? "bg-purple-600 text-white"
+              : "border-green-600 text-green-600",
+          )}
         >
           {model.source === "portkey" ? "Portkey" : "Zen"}
         </Badge>
         {model.supports_thinking && (
-          <Badge variant="secondary" className="text-[10px]">Thinking</Badge>
+          <Badge variant="secondary" className="text-[10px]">
+            Thinking
+          </Badge>
         )}
         {model.supports_vision && (
-          <Badge variant="secondary" className="text-[10px]">Vision</Badge>
+          <Badge variant="secondary" className="text-[10px]">
+            Vision
+          </Badge>
         )}
       </div>
 
       {assignedRoles.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {assignedRoles.map((role) => (
-            <Badge key={role} variant="outline" className="text-[10px] capitalize">
+            <Badge
+              key={role}
+              variant="outline"
+              className="text-[10px] capitalize"
+            >
               <CheckIcon className="mr-1 size-2.5" />
               {role}
             </Badge>
@@ -467,7 +540,11 @@ function ModelCard({
         </SelectTrigger>
         <SelectContent>
           {roles.map((r) => (
-            <SelectItem key={r.role} value={r.role} className="text-xs capitalize">
+            <SelectItem
+              key={r.role}
+              value={r.role}
+              className="text-xs capitalize"
+            >
               {r.role}
               {r.assigned ? ` (${r.model?.display_name ?? "assigned"})` : ""}
             </SelectItem>
@@ -511,7 +588,14 @@ function RoleRow({
         <SelectContent>
           {models.map((m) => (
             <SelectItem key={m.model} value={m.model} className="text-xs">
-              <span className={cn("mr-1 inline-block rounded px-1 text-[9px] font-bold", m.source === "portkey" ? "bg-purple-600 text-white" : "bg-green-600/20 text-green-600")}>
+              <span
+                className={cn(
+                  "mr-1 inline-block rounded px-1 text-[9px] font-bold",
+                  m.source === "portkey"
+                    ? "bg-purple-600 text-white"
+                    : "bg-green-600/20 text-green-600",
+                )}
+              >
                 {m.source === "portkey" ? "PK" : "ZN"}
               </span>
               {m.display_name}
@@ -521,13 +605,19 @@ function RoleRow({
       </Select>
       {/* Test result indicator */}
       {testResult?.status === "pass" && (
-        <span className="flex items-center gap-1 text-xs text-green-600" title={`${testResult.latency_ms}ms`}>
+        <span
+          className="flex items-center gap-1 text-xs text-green-600"
+          title={`${testResult.latency_ms}ms`}
+        >
           <CheckIcon className="size-3.5" />
           {testResult.latency_ms}ms
         </span>
       )}
       {testResult?.status === "fail" && (
-        <span className="flex items-center gap-1 text-xs text-red-500" title={testResult.error ?? "Failed"}>
+        <span
+          className="flex items-center gap-1 text-xs text-red-500"
+          title={testResult.error ?? "Failed"}
+        >
           <AlertCircleIcon className="size-3.5" />
           Fail
         </span>
