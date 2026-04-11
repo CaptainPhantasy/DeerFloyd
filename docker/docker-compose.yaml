@@ -100,6 +100,8 @@ services:
       - DEER_FLOW_HOST_BASE_DIR=${DEER_FLOW_HOME:-./backend/.deer-flow}
       - DEER_FLOW_HOST_SKILLS_PATH=${DEER_FLOW_REPO_ROOT:-.}/skills
       - DEER_FLOW_SANDBOX_HOST=host.docker.internal
+    # NOTE: .env is shared between gateway and langgraph. Consider splitting
+    # into service-specific env files for least-privilege in production.
     env_file:
       - ../.env
       - ./gateway.env
@@ -155,6 +157,8 @@ services:
       # Disable LangSmith tracing — LANGSMITH_API_KEY is not required.
       # Set LANGCHAIN_TRACING_V2=true and LANGSMITH_API_KEY in .env to enable.
       - LANGCHAIN_TRACING_V2=${LANGCHAIN_TRACING_V2:-false}
+    # NOTE: .env is shared between gateway and langgraph. Consider splitting
+    # into service-specific env files for least-privilege in production.
     env_file:
       - ../.env
       - ./langgraph.env

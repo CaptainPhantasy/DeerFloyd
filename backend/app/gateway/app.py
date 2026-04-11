@@ -1,8 +1,14 @@
 import logging
+import threading
+import time
+from collections import defaultdict
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from app.gateway.config import get_gateway_config
 from app.gateway.routers import (
@@ -68,6 +74,41 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception:
         logger.exception("Failed to stop channel service")
     logger.info("Shutting down API Gateway")
+
+
+class _RateLimitState:
+    """Simple in-memory sliding-window rate limiter."""
+
+    def __init__(self, max_requests: int = 100, window_seconds: int = 60):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._requests: dict[str, list[float]] = defaultdict(list)
+        self._lock = threading.Lock()
+
+    def is_allowed(self, key: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            reqs = self._requests[key]
+            # Evict expired entries
+            cutoff = now - self.window_seconds
+            self._requests[key] = [t for t in reqs if t > cutoff]
+            if len(self._requests[key]) >= self.max_requests:
+                return False
+            self._requests[key].append(now)
+            return True
+
+
+_rate_limiter = _RateLimitState(max_requests=200, window_seconds=60)
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        client_ip = request.client.host if request.client else "unknown"
+        if not _rate_limiter.is_allowed(client_ip):
+            return JSONResponse(
+                status_code=429, content={"detail": "Too many requests"}
+            )
+        return await call_next(request)
 
 
 def create_app() -> FastAPI:
@@ -151,13 +192,17 @@ This gateway provides custom endpoints for models, MCP configuration, skills, an
         ],
     )
 
+    # Rate limiting: simple in-memory sliding window per client IP
+    app.add_middleware(RateLimitMiddleware)
+
     # CORS safety net: nginx handles CORS in production, but this middleware
     # protects against direct access when nginx is bypassed (dev, testing).
     from fastapi.middleware.cors import CORSMiddleware
-    cors_origins = get_gateway_config().cors_origins
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cors_origins,
+        allow_origins=["*"],  # Nginx is primary CORS handler; this is a safety net
+        allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )

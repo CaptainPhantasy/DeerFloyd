@@ -66,7 +66,6 @@ class SandboxMiddleware(AgentMiddleware[SandboxMiddlewareState]):
 
     @override
     def after_agent(self, state: SandboxMiddlewareState, runtime: Runtime) -> dict | None:
-        # Sandbox is intentionally NOT released here to avoid wasteful recreation
-        # across multiple agent turns within the same thread. Cleanup happens at
-        # application shutdown via SandboxProvider.shutdown().
-        return super().after_agent(state, runtime)
+        # Sandbox is intentionally NOT released here to avoid wasteful
+        # recreation on every agent turn. Cleanup happens at session end.
+        pass

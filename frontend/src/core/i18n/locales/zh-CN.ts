@@ -290,6 +290,7 @@ export const zhCN: Translations = {
       tools: "工具",
       skills: "技能",
       notification: "通知",
+      zen: "Zen 模型",
       about: "关于",
     },
     memory: {
@@ -351,6 +352,14 @@ export const zhCN: Translations = {
       emptyDescription:
         "将你的 Agent Skill 文件夹放在 DeerFlow 根目录下的 `/skills/custom` 文件夹中。",
       emptyButton: "创建你的第一个技能",
+    },
+    zen: {
+      title: "OpenCode Zen 模型",
+      description:
+        "浏览并将 OpenCode Zen 的 AI 模型分配给 DeerFlow 角色。",
+      rolesTitle: "角色分配",
+      rolesDescription:
+        "将特定模型分配给 DeerFlow 代理角色。",
     },
     notification: {
       title: "通知",

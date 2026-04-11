@@ -58,7 +58,7 @@ def _hash_tool_calls(tool_calls: list[dict]) -> str:
         )
     )
     blob = json.dumps(normalized, sort_keys=True, default=str)
-    return hashlib.sha256(blob.encode()).hexdigest()
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 
 _WARNING_MSG = "[LOOP DETECTED] You are repeating the same tool calls. Stop calling tools and produce your final answer now. If you cannot complete the task, summarize what you accomplished so far."

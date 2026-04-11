@@ -42,5 +42,5 @@ async def delete_thread_data(thread_id: str) -> ThreadDeleteResponse:
     thread state deletion remains handled by the LangGraph API.
     """
     if not _THREAD_ID_PATTERN.match(thread_id):
-        raise HTTPException(status_code=422, detail="Invalid thread_id format")
+        raise HTTPException(status_code=400, detail="Invalid thread ID format")
     return _delete_thread_data(thread_id)

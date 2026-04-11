@@ -43,6 +43,7 @@ class MemoryUpdateQueue:
         self._lock = threading.Lock()
         self._timer: threading.Timer | None = None
         self._processing = False
+        self._flushing = False
 
     def add(self, thread_id: str, messages: list[Any], agent_name: str | None = None) -> None:
         """Add a conversation to the update queue.
@@ -68,8 +69,9 @@ class MemoryUpdateQueue:
             self._queue = [c for c in self._queue if c.thread_id != thread_id]
             self._queue.append(context)
 
-            # Reset or start the debounce timer
-            self._reset_timer()
+            # Reset or start the debounce timer unless a flush is in progress
+            if not self._flushing:
+                self._reset_timer()
 
         logger.info("Memory update queued for thread %s, queue size: %d", thread_id, len(self._queue))
 
@@ -149,15 +151,17 @@ class MemoryUpdateQueue:
         """Force immediate processing of the queue.
 
         This is useful for testing or graceful shutdown.
+
+        Sets ``_flushing`` so that concurrent ``add()`` calls do not start a
+        new debounce timer while the flush is in progress.
         """
         with self._lock:
             if self._timer is not None:
                 self._timer.cancel()
                 self._timer = None
-            # Snapshot and clear queue while still holding the lock
-            # to prevent new additions from racing with the flush.
             if not self._queue or self._processing:
                 return
+            self._flushing = True
             self._processing = True
             contexts_to_process = self._queue.copy()
             self._queue.clear()
@@ -177,6 +181,7 @@ class MemoryUpdateQueue:
                     logger.exception("Error updating memory for thread %s", context.thread_id)
         finally:
             with self._lock:
+                self._flushing = False
                 self._processing = False
 
     def clear(self) -> None:
@@ -190,6 +195,7 @@ class MemoryUpdateQueue:
                 self._timer = None
             self._queue.clear()
             self._processing = False
+            self._flushing = False
 
     @property
     def pending_count(self) -> int:

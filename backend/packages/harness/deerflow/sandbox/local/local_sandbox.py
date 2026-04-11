@@ -1,6 +1,8 @@
 import logging
 import os
-import resource
+import platform
+import re
+import resource as resource_mod
 import shutil
 import subprocess
 from pathlib import Path
@@ -9,6 +11,32 @@ from deerflow.sandbox.local.list_dir import list_dir
 from deerflow.sandbox.sandbox import Sandbox
 
 logger = logging.getLogger(__name__)
+
+# --- Sandbox safety and resource constants ---
+
+_DANGEROUS_PATTERNS = [
+    re.compile(r'\b(curl|wget)\b.*\|.*\b(bash|sh|zsh)\b'),  # pipe to shell
+    re.compile(r'\brm\s+(-rf?\s+)?/(?!mnt/)'),               # rm outside /mnt/
+    re.compile(r'\b(mkfs|dd|fdisk|mount|umount)\b'),          # disk ops
+    re.compile(r'>\s*/etc/'),                                  # write to /etc
+]
+
+_SANDBOX_TIMEOUT = 120  # seconds
+_SANDBOX_MAX_MEM_BYTES = 512 * 1024 * 1024  # 512 MB
+
+
+def _check_command_safety(command: str) -> str | None:
+    """Return rejection reason if command matches a dangerous pattern, else None."""
+    for pattern in _DANGEROUS_PATTERNS:
+        if pattern.search(command):
+            return f"Command rejected by safety filter: matches {pattern.pattern}"
+    return None
+
+
+def _set_resource_limits():
+    """Set resource limits for sandboxed subprocess (Unix only)."""
+    resource_mod.setrlimit(resource_mod.RLIMIT_AS, (_SANDBOX_MAX_MEM_BYTES, _SANDBOX_MAX_MEM_BYTES))
+    resource_mod.setrlimit(resource_mod.RLIMIT_NPROC, (256, 256))
 
 
 class LocalSandbox(Sandbox):
@@ -159,14 +187,14 @@ class LocalSandbox(Sandbox):
         # Resolve container paths in command before execution
         resolved_command = self._resolve_paths_in_command(command)
 
-        def _set_resource_limits():
-            """Set resource limits for the subprocess to prevent resource exhaustion."""
-            # Limit virtual memory to 2GB
-            resource.setrlimit(resource.RLIMIT_AS, (2 * 1024 * 1024 * 1024, 2 * 1024 * 1024 * 1024))
-            # Limit CPU time to 300 seconds
-            resource.setrlimit(resource.RLIMIT_CPU, (300, 300))
-            # Limit number of child processes to 64
-            resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+        # BUG-005: reject dangerous command patterns before execution
+        rejection = _check_command_safety(resolved_command)
+        if rejection is not None:
+            logger.warning("Sandbox command blocked: %s — %s", command, rejection)
+            return rejection
+
+        # BUG-006: apply resource limits on Unix; skip on Windows where preexec_fn is unsupported
+        preexec = _set_resource_limits if platform.system() != "Windows" else None
 
         result = subprocess.run(
             resolved_command,
@@ -174,8 +202,8 @@ class LocalSandbox(Sandbox):
             shell=True,
             capture_output=True,
             text=True,
-            timeout=600,
-            preexec_fn=_set_resource_limits,
+            timeout=_SANDBOX_TIMEOUT,
+            preexec_fn=preexec,
         )
         output = result.stdout
         if result.stderr:

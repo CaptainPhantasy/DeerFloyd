@@ -60,15 +60,14 @@ class SubagentLimitMiddleware(AgentMiddleware[AgentState]):
         indices_to_drop = set(task_indices[self.max_concurrent :])
         truncated_tool_calls = [tc for i, tc in enumerate(tool_calls) if i not in indices_to_drop]
 
-        dropped_count = len(indices_to_drop)
-        logger.warning(f"Truncated {dropped_count} excess task tool call(s) from model response (limit: {self.max_concurrent})")
+        dropped_names = [tool_calls[i].get("name", "unknown") for i in indices_to_drop]
+        logger.warning("Dropped %d excess task tool calls: %s", len(dropped_names), dropped_names)
 
         # Replace the AIMessage with truncated tool_calls (same id triggers replacement)
         updated_msg = last_msg.model_copy(update={"tool_calls": truncated_tool_calls})
         # Notify the LLM which tasks were dropped so it doesn't expect results
-        dropped_names = [tool_calls[i].get("name", "task") for i in indices_to_drop]
         info_msg = HumanMessage(
-            content=f"[System] {dropped_count} task tool call(s) were dropped because the concurrent limit ({self.max_concurrent}) was exceeded. Dropped calls: {dropped_names}. Only the first {self.max_concurrent} tasks will execute."
+            content=f"[System] {len(dropped_names)} task tool call(s) were dropped because the concurrent limit ({self.max_concurrent}) was exceeded. Dropped calls: {dropped_names}. Only the first {self.max_concurrent} tasks will execute."
         )
         return {"messages": [updated_msg, info_msg]}
 

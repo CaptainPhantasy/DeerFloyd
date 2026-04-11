@@ -303,6 +303,7 @@ export const enUS: Translations = {
       tools: "Tools",
       skills: "Skills",
       notification: "Notification",
+      zen: "Zen Models",
       about: "About",
     },
     memory: {
@@ -366,6 +367,14 @@ export const enUS: Translations = {
       emptyDescription:
         "Put your agent skill folders under the `/skills/custom` folder under the root folder of DeerFlow.",
       emptyButton: "Create Your First Skill",
+    },
+    zen: {
+      title: "OpenCode Zen Models",
+      description:
+        "Browse and assign AI models from OpenCode Zen to DeerFlow roles.",
+      rolesTitle: "Role Assignments",
+      rolesDescription:
+        "Assign specific models to DeerFlow agent roles.",
     },
     notification: {
       title: "Notification",

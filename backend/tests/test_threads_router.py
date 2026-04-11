@@ -89,8 +89,8 @@ def test_delete_thread_route_returns_422_for_route_safe_invalid_id(tmp_path):
         with TestClient(app) as client:
             response = client.delete("/api/threads/thread.with.dot")
 
-    assert response.status_code == 422
-    assert "Invalid thread_id" in response.json()["detail"]
+    assert response.status_code == 400
+    assert "Invalid thread ID format" in response.json()["detail"]
 
 
 def test_delete_thread_data_returns_generic_500_error(tmp_path):

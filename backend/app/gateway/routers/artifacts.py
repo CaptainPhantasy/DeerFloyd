@@ -1,5 +1,6 @@
 import logging
 import mimetypes
+import re
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
@@ -58,11 +59,15 @@ def _extract_file_from_skill_archive(zip_path: Path, internal_path: str) -> byte
 
     try:
         with zipfile.ZipFile(zip_path, "r") as zip_ref:
-            # List all files in the archive, rejecting path traversal entries
-            namelist = [
-                n for n in zip_ref.namelist()
-                if ".." not in n.split("/") and not n.startswith("/")
-            ]
+            # List all files in the archive, rejecting path traversal entries.
+            # Split on both "/" and "\" to handle archives created on Windows.
+            namelist = []
+            for n in zip_ref.namelist():
+                parts = re.split(r"[/\\]", n)
+                if ".." in parts or n.startswith("/") or n.startswith("\\"):
+                    logger.warning("Skipping ZIP entry with path traversal: %s", n)
+                    continue
+                namelist.append(n)
 
             # Try direct path first
             if internal_path in namelist:

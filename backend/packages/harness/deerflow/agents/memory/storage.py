@@ -3,8 +3,9 @@
 import abc
 import json
 import logging
+import os
 import threading
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ def create_empty_memory() -> dict[str, Any]:
     """Create an empty memory structure."""
     return {
         "version": "1.0",
-        "lastUpdated": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "lastUpdated": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),  # noqa: UP017
         "user": {
             "workContext": {"summary": "", "updatedAt": ""},
             "personalContext": {"summary": "", "updatedAt": ""},
@@ -138,14 +139,17 @@ class FileMemoryStorage(MemoryStorage):
 
         try:
             file_path.parent.mkdir(parents=True, exist_ok=True)
-            memory_data["lastUpdated"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+            memory_data["lastUpdated"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")  # noqa: UP017
 
             import uuid as _uuid
             temp_path = file_path.with_suffix(f".{_uuid.uuid4().hex[:8]}.tmp")
-            with open(temp_path, "w", encoding="utf-8") as f:
-                json.dump(memory_data, f, indent=2, ensure_ascii=False)
-
-            temp_path.replace(file_path)
+            try:
+                with open(temp_path, "w", encoding="utf-8") as f:
+                    json.dump(memory_data, f, indent=2, ensure_ascii=False)
+                os.replace(str(temp_path), str(file_path))
+            except Exception:
+                temp_path.unlink(missing_ok=True)
+                raise
 
             try:
                 mtime = file_path.stat().st_mtime

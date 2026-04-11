@@ -240,6 +240,7 @@ export interface Translations {
       tools: string;
       skills: string;
       notification: string;
+      zen: string;
       about: string;
     };
     memory: {
@@ -299,6 +300,12 @@ export interface Translations {
       emptyTitle: string;
       emptyDescription: string;
       emptyButton: string;
+    };
+    zen: {
+      title: string;
+      description: string;
+      rolesTitle: string;
+      rolesDescription: string;
     };
     notification: {
       title: string;
