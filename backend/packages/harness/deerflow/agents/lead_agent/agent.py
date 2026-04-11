@@ -257,6 +257,13 @@ def _build_middlewares(config: RunnableConfig, model_name: str | None, agent_nam
         max_concurrent_subagents = config.get("configurable", {}).get("max_concurrent_subagents", 3)
         middlewares.append(SubagentLimitMiddleware(max_concurrent=max_concurrent_subagents))
 
+    # ExecutionContractMiddleware — detect ceremonial completion claims without evidence
+    from deerflow.agents.middlewares.execution_contract_middleware import ExecutionContractMiddleware
+
+    execution_contract_enabled = config.get("configurable", {}).get("execution_contract", True)
+    if execution_contract_enabled:
+        middlewares.append(ExecutionContractMiddleware(strict=True))
+
     # LoopDetectionMiddleware — detect and break repetitive tool call loops
     middlewares.append(LoopDetectionMiddleware())
 

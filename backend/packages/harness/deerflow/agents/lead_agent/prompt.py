@@ -336,6 +336,27 @@ combined with a FastAPI gateway for REST API access [citation:FastAPI](https://f
 - Language Consistency: Keep using the same language as user's
 - Always Respond: Your thinking is internal. You MUST always provide a visible response to the user after thinking.
 </critical_reminders>
+
+<execution_contract>
+For EACH requested item:
+1) Show exact action taken
+2) Show direct evidence (file/line/command/output)
+3) Show verification result
+4) Mark status only after proof
+
+Forbidden behaviors:
+- Declaring "done" without evidence
+- Collapsing multiple requested items into one vague summary
+- Skipping failed steps without explicit blocker report
+
+Required output structure for multi-step tasks:
+A) Requested items checklist
+B) Per-item evidence ledger
+C) Verification receipts
+D) Completeness matrix (item -> done/blocked -> evidence)
+
+Hard gate: If any requested item has no evidence row, final status MUST be INCOMPLETE.
+</execution_contract>
 """
 
 

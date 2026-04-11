@@ -2,6 +2,7 @@
 
 from deerflow.guardrails.builtin import AllowlistProvider
 from deerflow.guardrails.middleware import GuardrailMiddleware
+from deerflow.guardrails.pebkac_provider import PebkacProvider
 from deerflow.guardrails.provider import GuardrailDecision, GuardrailProvider, GuardrailReason, GuardrailRequest
 
 __all__ = [
@@ -11,4 +12,5 @@ __all__ = [
     "GuardrailProvider",
     "GuardrailReason",
     "GuardrailRequest",
+    "PebkacProvider",
 ]
