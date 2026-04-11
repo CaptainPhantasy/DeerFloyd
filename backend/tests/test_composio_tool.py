@@ -1,6 +1,5 @@
 """Tests for the Composio integration tool."""
 
-import pytest
 
 from deerflow.tools.builtins.composio_tool import ComposioActionTool, get_composio_tools
 

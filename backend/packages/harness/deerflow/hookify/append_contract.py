@@ -42,7 +42,7 @@ def load_contract() -> str:
     if not os.path.exists(CONTRACT_PATH):
         print(f"[FATAL] Contract file not found: {CONTRACT_PATH}", file=sys.stderr)
         sys.exit(1)
-    with open(CONTRACT_PATH, "r", encoding="utf-8") as f:
+    with open(CONTRACT_PATH, encoding="utf-8") as f:
         return f.read()
 
 
@@ -53,14 +53,14 @@ def contract_hash(text: str) -> str:
 
 def file_already_has_contract(filepath: str, contract_text: str) -> bool:
     """Check if the file already ends with the contract (skip if so)."""
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, encoding="utf-8") as f:
         content = f.read()
     return content.rstrip().endswith(contract_text.rstrip())
 
 
 def has_content_after_contract(filepath: str, contract_text: str) -> bool:
     """Check if there is any content after the contract (violation)."""
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, encoding="utf-8") as f:
         content = f.read()
     contract_stripped = contract_text.rstrip()
     idx = content.rfind(contract_stripped)
@@ -114,7 +114,7 @@ def append_contract(filepath: str, contract_text: str, dry_run: bool = False) ->
     if dry_run:
         return f"[DRY]  Would append contract to: {filepath}"
 
-    with open(filepath, "r", encoding="utf-8") as f:
+    with open(filepath, encoding="utf-8") as f:
         content = f.read()
 
     # Ensure file ends with newline before separator

@@ -93,19 +93,7 @@ class TestRuleEngine:
         assert "systemMessage" in result
 
     def test_disabled_rule_ignored(self, engine: RuleEngine):
-        rule = Rule(
-            name="disabled",
-            enabled=False,
-            event="bash",
-            conditions=[Condition(field="command", operator="regex_match", pattern=r".*")],
-            message="Should not fire",
-            action="block",
-        )
-        # Disabled rules are filtered out by load_rules, but engine skips via conditions
-        # Actually, load_rules filters; engine processes whatever it's given
-        # In this case, the rule IS passed to engine — but it has no tool_matcher check
-        # The engine will evaluate it. This tests the config layer, not engine.
-        # Let's test tool_matcher instead:
+        # Test that tool_matcher prevents matching wrong tools
         rule2 = Rule(
             name="wrong-tool",
             enabled=True,

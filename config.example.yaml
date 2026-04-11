@@ -627,3 +627,13 @@ checkpointer:
 #     use: my_package:MyGuardrailProvider
 #     config:
 #       key: value
+
+# --- Option 4: PEBKAC — destructive command blocking (DeerFloyd default) ---
+# guardrails:
+#   enabled: true
+#   fail_closed: true
+#   provider:
+#     use: deerflow.guardrails.pebkac_provider:PebkacProvider
+#     config:
+#       strict: true
+#       warn_only: false
